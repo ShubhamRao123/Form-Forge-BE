@@ -2,11 +2,30 @@
 
 ## Workspace APIs
 
-Send the JWT returned by `POST /api/user/signin` in every protected request:
+Send the JWT returned by a successful signup or sign-in endpoint in every protected request:
 
 ```http
 Authorization: Bearer <token>
 ```
+
+## Authentication
+
+The existing password endpoints remain available:
+
+- `POST /api/user/signup` with `{ "name": "...", "email": "...", "phone": "...", "password": "..." }`.
+- `POST /api/user/signin` with `{ "email": "...", "password": "..." }`.
+- `POST /api/user/otp/request` with `{ "email": "..." }` — sends a six-digit code to a registered email. Codes expire after 10 minutes, can be requested once per minute per email, and allow at most five verification attempts.
+- `POST /api/user/otp/verify` with `{ "email": "...", "otp": "123456" }` — consumes the code and returns the same JWT response shape as password sign-in.
+- `POST /api/user/google` with `{ "credential": "<Google ID token>" }` — verifies the token against `GOOGLE_CLIENT_ID`, then signs in an existing account or creates one. Google accounts are linked by verified email.
+
+OTP request responses do not reveal whether an email is registered. OTP request and verification endpoints, as well as Google sign-in, are rate-limited through Redis.
+
+Configure these environment variables:
+
+- `JWT_SECRET` — required for signing session tokens; use a long, random secret.
+- `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` — required for OTP email delivery. `BREVO_SENDER_NAME` is optional (defaults to `FormForge`).
+- `OTP_SECRET` — optional dedicated key for hashing OTP challenges; defaults to `JWT_SECRET`.
+- `GOOGLE_CLIENT_ID` — the OAuth client ID used by the frontend to obtain Google ID tokens.
 
 ### Folders and forms
 
