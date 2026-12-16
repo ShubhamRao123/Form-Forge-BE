@@ -10,8 +10,9 @@ const UserSchema = new mongoose.Schema(
             lowercase: true,
             trim: true
         },
-        password: { type: String, required: true, select: false },
-        phone: { type: String, required: true }
+        password: { type: String, select: false },
+        phone: { type: String, trim: true },
+        googleId: { type: String, unique: true, sparse: true, select: false }
     },
     { timestamps: true }
 );
