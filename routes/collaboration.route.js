@@ -2,6 +2,8 @@ const express = require("express");
 const mongoose = require("mongoose");
 const CollaborationRequest = require("../schemas/collaboration-request.schema");
 const User = require("../schemas/user.schema");
+const Folder = require("../schemas/folder.schema");
+const Form = require("../schemas/form.schema");
 const requireAuth = require("../middleware/auth");
 const createCacheMiddleware = require("../middleware/cache");
 const { invalidateCache } = require("../middleware/cache");
@@ -164,6 +166,51 @@ router.get("/connections", cacheCollaboration, async (req, res) => {
         return res.status(200).json({ connections: requests, limit, skip });
     } catch (error) {
         console.error("Connection listing failed:", error);
+        return res.status(500).json({ message: "Server error" });
+    }
+});
+
+router.get("/workspace/:userId", async (req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.userId)) {
+            return res.status(400).json({ message: "Invalid user ID" });
+        }
+
+        const userId = new mongoose.Types.ObjectId(req.params.userId);
+        if (!userId.equals(req.user._id)) {
+            const connection = await CollaborationRequest.exists({
+                status: "accepted",
+                $or: [
+                    { from: req.user._id, to: userId },
+                    { from: userId, to: req.user._id }
+                ]
+            });
+            if (!connection) {
+                return res.status(403).json({ message: "An accepted collaboration is required" });
+            }
+        }
+
+        const owner = await User.findById(userId).select("_id name email").lean();
+        if (!owner) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        const { limit, skip } = pageOptions(req.query);
+        const [folders, forms] = await Promise.all([
+            Folder.find({ owner: userId })
+                .sort({ updatedAt: -1, _id: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            Form.find({ createdBy: userId })
+                .sort({ updatedAt: -1, _id: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean()
+        ]);
+        return res.status(200).json({ owner, folders, forms, limit, skip });
+    } catch (error) {
+        console.error("Collaborator workspace lookup failed:", error);
         return res.status(500).json({ message: "Server error" });
     }
 });

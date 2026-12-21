@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Folder = require("../schemas/folder.schema");
 const Form = require("../schemas/form.schema");
 const FormSubmission = require("../schemas/form-submission.schema");
+const CollaborationRequest = require("../schemas/collaboration-request.schema");
 const requireAuth = require("../middleware/auth");
 const createCacheMiddleware = require("../middleware/cache");
 const { invalidateCache } = require("../middleware/cache");
@@ -17,6 +18,32 @@ const pageOptions = (query) => {
         limit: Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 50,
         skip: Number.isInteger(skip) && skip > 0 ? skip : 0
     };
+};
+const accessibleOwnerId = async (req, res) => {
+    const requestedOwnerId = req.query.ownerId;
+    if (!requestedOwnerId) {
+        return req.user._id;
+    }
+    if (!mongoose.isValidObjectId(requestedOwnerId)) {
+        res.status(400).json({ message: "Invalid owner ID" });
+        return null;
+    }
+    const ownerId = new mongoose.Types.ObjectId(requestedOwnerId);
+    if (ownerId.equals(req.user._id)) {
+        return ownerId;
+    }
+    const connection = await CollaborationRequest.exists({
+        status: "accepted",
+        $or: [
+            { from: req.user._id, to: ownerId },
+            { from: ownerId, to: req.user._id }
+        ]
+    });
+    if (!connection) {
+        res.status(403).json({ message: "An accepted collaboration is required" });
+        return null;
+    }
+    return ownerId;
 };
 
 router.get("/public/:shareToken", async (req, res) => {
@@ -279,9 +306,11 @@ router.get("/folders/:folderId/forms", cacheForms, async (req, res) => {
 
 router.get("/:formID", cacheForms, async (req, res) => {
     try {
+        const ownerId = await accessibleOwnerId(req, res);
+        if (!ownerId) return;
         const form = await Form.findOne({
             formID: req.params.formID,
-            createdBy: req.user._id
+            createdBy: ownerId
         }).lean();
         if (!form) {
             return res.status(404).json({ message: "Form not found" });
@@ -295,7 +324,9 @@ router.get("/:formID", cacheForms, async (req, res) => {
 
 router.post("/:formID/publish", async (req, res) => {
     try {
-        const form = await Form.findOne({ formID: req.params.formID, createdBy: req.user._id });
+        const ownerId = await accessibleOwnerId(req, res);
+        if (!ownerId) return;
+        const form = await Form.findOne({ formID: req.params.formID, createdBy: ownerId });
         if (!form) {
             return res.status(404).json({ message: "Form not found" });
         }
@@ -304,7 +335,10 @@ router.post("/:formID/publish", async (req, res) => {
         }
         form.status = "published";
         await form.save();
-        await invalidateCache(req.user._id, "forms");
+        await Promise.all([
+            invalidateCache(req.user._id, "forms"),
+            invalidateCache(ownerId, "forms")
+        ]);
         return res.status(200).json({ form });
     } catch (error) {
         console.error("Form publishing failed:", error);
@@ -314,7 +348,9 @@ router.post("/:formID/publish", async (req, res) => {
 
 router.get("/:formID/submissions", async (req, res) => {
     try {
-        const form = await Form.findOne({ formID: req.params.formID, createdBy: req.user._id })
+        const ownerId = await accessibleOwnerId(req, res);
+        if (!ownerId) return;
+        const form = await Form.findOne({ formID: req.params.formID, createdBy: ownerId })
             .select("_id formID name inputs")
             .lean();
         if (!form) {
@@ -332,6 +368,8 @@ router.get("/:formID/submissions", async (req, res) => {
 
 router.put("/:formID", async (req, res) => {
     try {
+        const ownerId = await accessibleOwnerId(req, res);
+        if (!ownerId) return;
         const { name, description = "", inputs } = req.body;
         if (typeof name !== "string" || !name.trim()) {
             return res.status(400).json({ message: "Form name is required" });
@@ -341,7 +379,7 @@ router.put("/:formID", async (req, res) => {
         }
 
         const form = await Form.findOneAndUpdate(
-            { formID: req.params.formID, createdBy: req.user._id },
+            { formID: req.params.formID, createdBy: ownerId },
             { $set: { name: name.trim(), description, inputs } },
             { new: true, runValidators: true }
         );
@@ -349,7 +387,10 @@ router.put("/:formID", async (req, res) => {
             return res.status(404).json({ message: "Form not found" });
         }
 
-        await invalidateCache(req.user._id, "forms");
+        await Promise.all([
+            invalidateCache(req.user._id, "forms"),
+            invalidateCache(ownerId, "forms")
+        ]);
         return res.status(200).json({ form });
     } catch (error) {
         if (error.name === "ValidationError" || error.name === "CastError") {
