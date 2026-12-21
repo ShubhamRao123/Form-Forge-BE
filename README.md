@@ -32,9 +32,18 @@ Configure these environment variables:
 - `POST /api/forms/folders` — create a folder with `{ "name": "Feedback", "description": "..." }`.
 - `GET /api/forms/folders?limit=50&skip=0` — list the signed-in user's folders.
 - `GET /api/forms/folders/:folderId` — retrieve one owned folder.
+- `POST /api/forms` — create a form outside a folder.
+- `GET /api/forms?limit=50&skip=0` — list forms outside folders.
 - `POST /api/forms/folders/:folderId/forms` — create a form in an owned folder.
 - `GET /api/forms/folders/:folderId/forms?limit=50&skip=0` — list forms in that folder.
 - `GET /api/forms/:formID` — retrieve an owned form.
+- `GET /api/forms/all` — list forms across folders for the workspace response index.
+- `POST /api/forms/:formID/publish` — publish an owned form and return its persisted `shareToken`.
+- `GET /api/forms/public/:shareToken` — read a published form without authentication.
+- `POST /api/forms/public/:shareToken/submissions` — submit responses without authentication. Image upload values are image data URLs and are limited to 5 MB per file.
+- `GET /api/forms/:formID/submissions` — list all responses for an owned form.
+- `GET /api/user/profile` — retrieve the signed-in user's profile.
+- `PATCH /api/user/profile/language` with `{ "language": "hi" }` — persist the user's display language (`en`, `hi`, `kn`, `ta`, `ml`, `te`, `bn`, `mr`, or `gu`).
 
 Form creation accepts `name`, optional `description`, `settings`, and `status`, plus an `inputs` array (or `elements` for compatibility):
 
@@ -69,3 +78,5 @@ Form creation accepts `name`, optional `description`, `settings`, and `status`, 
 - `GET /api/collaboration/connections` — list accepted connections.
 
 List endpoints accept `limit` (maximum 100) and `skip` pagination parameters. Folder and form data is scoped to the signed-in owner. Redis caches authenticated GET responses per user and invalidates the relevant cache namespace when writes occur.
+
+Published forms use a random share token stored on the form document. Responses are saved in the `FormSubmission` collection; uploaded JPEG, PNG, GIF, and WebP files (up to 5 MB) are stored as data URLs in their answer values.

@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const FormElementSchema = new mongoose.Schema(
     {
         type: { type: String, required: true, trim: true },
+        fieldID: { type: String, default: () => crypto.randomUUID() },
         content: { type: String, default: "" },
         imageUrl: { type: String, default: "" },
         altText: { type: String, default: "" },
@@ -29,13 +30,16 @@ const FormSchema = new mongoose.Schema(
     {
         folderID: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "Folder",
-            required: true
+            ref: "Folder"
         },
         formID: {
             type: String,
             required: true,
             unique: true,
+            default: () => crypto.randomUUID()
+        },
+        shareToken: {
+            type: String,
             default: () => crypto.randomUUID()
         },
         createdBy: {
@@ -63,5 +67,6 @@ const FormSchema = new mongoose.Schema(
 
 FormSchema.index({ folderID: 1, updatedAt: -1 });
 FormSchema.index({ createdBy: 1, updatedAt: -1 });
+FormSchema.index({ shareToken: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("Form", FormSchema);
