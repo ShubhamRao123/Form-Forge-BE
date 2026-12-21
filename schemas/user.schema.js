@@ -12,6 +12,11 @@ const UserSchema = new mongoose.Schema(
         },
         password: { type: String, select: false },
         phone: { type: String, trim: true },
+        language: {
+            type: String,
+            enum: ["en", "hi", "kn", "ta", "ml", "te", "bn", "mr", "gu"],
+            default: "en"
+        },
         googleId: { type: String, unique: true, sparse: true, select: false }
     },
     { timestamps: true }

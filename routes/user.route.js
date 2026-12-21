@@ -8,6 +8,7 @@ const { rateLimit } = require("express-rate-limit");
 const { RedisStore } = require("rate-limit-redis");
 const User = require("../schemas/user.schema");
 const AuthOtp = require("../schemas/auth-otp.schema");
+const requireAuth = require("../middleware/auth");
 const cacheMiddleware = require("../middleware/cache")("users", 60);
 const redisClient = require("../config/redis");
 
@@ -373,6 +374,41 @@ router.get("/profile/:email", cacheMiddleware, async (req, res) => {
         return res.status(200).json({ user });
     } catch (error) {
         console.error("Profile lookup failed:", error);
+        return res.status(500).json({ message: "Server error" });
+    }
+});
+
+router.get("/profile", requireAuth, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).select("name email phone language");
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        return res.status(200).json({ user });
+    } catch (error) {
+        console.error("Authenticated profile lookup failed:", error);
+        return res.status(500).json({ message: "Server error" });
+    }
+});
+
+router.patch("/profile/language", requireAuth, async (req, res) => {
+    try {
+        const supportedLanguages = ["en", "hi", "kn", "ta", "ml", "te", "bn", "mr", "gu"];
+        const language = req.body?.language;
+        if (!supportedLanguages.includes(language)) {
+            return res.status(400).json({ message: "Choose a supported language" });
+        }
+        const user = await User.findByIdAndUpdate(
+            req.user._id,
+            { $set: { language } },
+            { new: true, runValidators: true }
+        ).select("name email phone language");
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        return res.status(200).json({ user });
+    } catch (error) {
+        console.error("Profile language update failed:", error);
         return res.status(500).json({ message: "Server error" });
     }
 });
